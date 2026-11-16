@@ -3,6 +3,7 @@ type config = {
   config_bookmark : string;
   signers : string list;
   gnupghome : string;
+  allowed_signers : string option;
 }
 
 let context = "update.sexp"
@@ -11,7 +12,7 @@ let config_of_string text =
   let open Sexplib in
   let atom = Sexp_fields.atom ~context in
   match
-    let fields = Sexp_fields.fields_of_sexp ~context ~known:[ "config"; "signers"; "gnupghome" ]
+    let fields = Sexp_fields.fields_of_sexp ~context ~known:[ "config"; "signers"; "gnupghome"; "allowed_signers" ]
         (Sexp.of_string text) in
     let source = Sexp_fields.fields_of_sexp ~context:(context ^ " config") ~known:[ "git"; "bookmark" ]
         (Sexp_fields.field ~context "config" fields) in
@@ -19,10 +20,13 @@ let config_of_string text =
     let config_bookmark = atom (Sexp_fields.field ~context "bookmark" source) in
     let signers = Sexp_fields.list ~context atom (Sexp_fields.field ~context "signers" fields) in
     let gnupghome = atom (Sexp_fields.field ~context "gnupghome" fields) in
+    let allowed_signers = Option.map atom (List.assoc_opt "allowed_signers" fields) in
     if config_url = "" || config_bookmark = "" then failwith "config needs a git remote and a bookmark";
     if signers = [] || List.mem "" signers then failwith "signers must name at least one key";
     if Filename.is_relative gnupghome then failwith "gnupghome must be an absolute path";
-    { config_url; config_bookmark; signers; gnupghome }
+    if Option.exists Filename.is_relative allowed_signers then
+      failwith "allowed_signers must be an absolute path";
+    { config_url; config_bookmark; signers; gnupghome; allowed_signers }
   with
   | config -> Ok config
   | exception Conv.Of_sexp_error (Failure message, _) -> Error message
@@ -57,7 +61,13 @@ type report = { configuration : configuration; apps : (string * outcome) list }
 type deps = { jj_bin : string; env_of_layout : Layout.t -> Dispatcher.env }
 
 let ( let* ) = Result.bind
-let verification config = [ ("GNUPGHOME", config.gnupghome) ]
+(* gpg keys come from the dedicated GNUPGHOME; ssh keys from the
+   allowed-signers file, given to jj so no ambient jj setting decides. *)
+let signature deps config mirror ~commit =
+  Source_mirror.signature ~jj_bin:deps.jj_bin ~extra_env:[ ("GNUPGHOME", config.gnupghome) ]
+    ~config:(Option.fold ~none:[] ~some:(fun path -> [ ("signing.backends.ssh.allowed-signers", path) ])
+               config.allowed_signers)
+    mirror ~commit
 
 (* The configuration's commit the run works from: its bookmark on the
    remote, signed by an allowed key, staged locally and located on the
@@ -70,8 +80,7 @@ let verified_configuration deps config paths =
   let* commit = match commit with
     | Some commit -> Ok commit
     | None -> Error (Configuration_unavailable (config.config_bookmark ^ " is not on the configuration's remote")) in
-  let* signature = unavailable (Source_mirror.signature ~jj_bin:deps.jj_bin
-      ~extra_env:(verification config) mirror ~commit) in
+  let* signature = unavailable (signature deps config mirror ~commit) in
   let* () = Result.map_error (fun refusal -> Configuration_refused { commit; refusal })
       (Update_decision.check_signature ~allowed:config.signers signature) in
   let* _, tree = unavailable (Source_snapshot.stage_cached ~jj_bin:deps.jj_bin
@@ -145,7 +154,7 @@ let app_outcome ~plan deps config paths env ~handled { name; url; migrate; contr
   | Not_enrolled -> Not_enrolled
   | Already_handled -> Already_handled (Option.value desired ~default:"")
   | Examine commit ->
-  match Source_mirror.signature ~jj_bin:deps.jj_bin ~extra_env:(verification config) mirror ~commit with
+  match signature deps config mirror ~commit with
   | Error message -> not_applied ~commit message
   | Ok signature ->
   match Dispatcher.probe_releases env name with

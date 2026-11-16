@@ -233,12 +233,18 @@ A run that starts while another is still deploying exits silently.
 ```
 ((config (git git@example.org:ops/configuration.git) (bookmark master))
  (signers (0123456789ABCDEF))
- (gnupghome /home/serai-update/.gnupg-signers))
+ (gnupghome /home/serai-update/.gnupg-signers)
+ (allowed_signers /home/serai-update/.config/serai/allowed-signers))
 ```
 
 - `signers` are key IDs as jj reports them: a gpg long key ID, or an ssh
-  key's `SHA256:` fingerprint.
-- `gnupghome` holds only the signers' public keys.
+  key's `SHA256:` fingerprint (as `ssh-keygen -l` prints it).
+- `gnupghome` holds only the signers' gpg public keys.
+- `allowed_signers` (optional) is an OpenSSH allowed-signers file holding
+  only the signers' ssh public keys, one line per key: a principal,
+  `namespaces="git"`, then the public key line. serai gives it to jj for
+  every signature check, so the updater's own jj settings never decide
+  what is trusted. Without it, no ssh signature verifies.
 
 The state lives in `~/.local/state/serai/update` (`XDG_STATE_HOME`): which
 commit each app last handled and the last line reported, plus the run lock.
@@ -266,8 +272,9 @@ Once, by the operator:
    with `doas sh -c`. Its key works only from the host itself.
 4. Add read-only deploy keys for the app repositories and the
    configuration's.
-5. Import the signers' public keys into the dedicated `GNUPGHOME`, then
-   write `update.sexp`.
+5. Import the signers' gpg public keys into the dedicated `GNUPGHOME` and
+   put their ssh public keys in the allowed-signers file, then write
+   `update.sexp`.
 6. Mail: point `dma` at a mailbox that can only send, in
    `/etc/dma/dma.conf`:
 

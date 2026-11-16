@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-12-08: `serai update` trusts ssh signers
+
+- `update.sexp` takes an optional `allowed_signers`: an OpenSSH
+  allowed-signers file with only the signers' ssh public keys. serai passes
+  it to jj on every signature check, so commits signed with an ssh key
+  verify, and are allowed by their `SHA256:`
+  fingerprint in `signers`. Before, nothing told jj which ssh keys to
+  trust, so every ssh-signed commit was refused as "signature by an unknown
+  key". gpg signers are unchanged.
+
 ## 2026-12-08: Headscale 0.29.8
 
 - `edge/00-headscale` installs Headscale 0.29.8 (was 0.28.0). 0.28 sent

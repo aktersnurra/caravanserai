@@ -9,13 +9,16 @@
     {v
     ((config (git <configuration remote>) (bookmark <its branch>))
      (signers (<key id as jj reports it> ...))
-     (gnupghome <directory holding only the signers' public keys>))
-    v} *)
+     (gnupghome <directory holding only the signers' gpg public keys>)
+     (allowed_signers <ssh allowed-signers file of only the signers' keys>))
+    v}
+    [allowed_signers] is optional; without it no ssh signature verifies. *)
 type config = {
   config_url : string;
   config_bookmark : string;
   signers : string list;
   gnupghome : string;
+  allowed_signers : string option;
 }
 
 val config_of_string : string -> (config, string) result

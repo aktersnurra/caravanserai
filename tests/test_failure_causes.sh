@@ -24,6 +24,7 @@ internal=(
   'update.ml:failwith "config needs a git remote and a bookmark"'
   'update.ml:failwith "signers must name at least one key"'
   'update.ml:failwith "gnupghome must be an absolute path"'
+  'update.ml:failwith "allowed_signers must be an absolute path"'
 )
 bare=$(cd "$ROOT/serai" && grep -Hn 'failwith' lib/*.ml bin/*.ml | grep -v 'Run_state.fail ~cause' || true)
 while IFS= read -r site; do

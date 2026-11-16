@@ -102,7 +102,7 @@ let () =
     let deps = { Update.jj_bin = "jj"; env_of_layout } in
     let paths = { Update.state_dir; cache; store; engine = Layout.engine example } in
     let config = { Update.config_url; config_bookmark = "master"; signers = [ key ];
-                   gnupghome = Filename.concat fixture "gnupg" } in
+                   gnupghome = Filename.concat fixture "gnupg"; allowed_signers = None } in
 
     (* What jj, the jail probe and the release probe answer. *)
     let hello_deploy = ref (Some desired) in
@@ -162,6 +162,11 @@ let () =
     let ssh calls = List.filter (fun (r : Proc.request) -> r.prog = "ssh") calls in
     let locks calls = List.exists (mentions "locks/infra") calls in
     let applied calls = List.exists (fun r -> r.Proc.prog = "ssh" && mentions "artifact_apply.sh" r) calls in
+    let signature_checks calls =
+      List.filter (fun r -> r.Proc.prog = "jj" && mentions "signature.status()" r) calls in
+    let trusts_ssh_signers calls =
+      List.exists (fun r -> List.mem "signing.backends.ssh.allowed-signers=/s/allowed" r.Proc.args)
+        (signature_checks calls) in
     let reverted calls = List.exists (fun r -> r.Proc.prog = "ssh" && mentions "revert" r && mentions "artifact_apply.sh" r) calls in
 
     (* A moved ref, signed by an allowed key, newer than the deployed release. *)
@@ -178,7 +183,11 @@ let () =
            && contains "hello: deployed" (List.hd outcome.lines) && not outcome.failed);
          check "an app without a deploy bookmark is not enrolled"
            (List.assoc_opt "counter" outcome.report.apps = Some Update.Not_enrolled);
-         check "the deployed commit is handled" ((Update_state.find (state ()) "hello").handled = Some desired)
+         check "the deployed commit is handled" ((Update_state.find (state ()) "hello").handled = Some desired);
+         check "signatures are verified with the dedicated GNUPGHOME"
+           (signature_checks calls <> [] && List.for_all (fun (r : Proc.request) ->
+              List.mem ("GNUPGHOME", config.gnupghome) r.extra_env) (signature_checks calls));
+         check "without allowed_signers, no ssh signers are named" (not (trusts_ssh_signers calls))
      | None, _ -> check "the first run takes the run lock" false);
 
     (* The next run sees the same ref: nothing to do, nothing printed. *)
@@ -338,15 +347,31 @@ let () =
      | Some (Unix.WEXITED 0) -> check "a run while another holds the lock does nothing" true
      | _ -> check "a run while another holds the lock does nothing" false);
 
+    (* With allowed_signers, every signature check names that file to jj. *)
+    (match go (fun () -> Update.run deps { config with allowed_signers = Some "/s/allowed" } paths) with
+     | Some _, calls ->
+         check "allowed_signers is passed to jj on every signature check"
+           (signature_checks calls <> [] && List.for_all (fun (r : Proc.request) ->
+              List.mem "signing.backends.ssh.allowed-signers=/s/allowed" r.args) (signature_checks calls))
+     | None, _ -> check "the run with allowed_signers takes the run lock" false);
+
     (* The updater's own settings. *)
     let parse = Update.config_of_string in
     check "settings parse"
       (parse "((config (git file:///c) (bookmark main)) (signers (ABCD)) (gnupghome /g))"
-       = Ok { config_url = "file:///c"; config_bookmark = "main"; signers = [ "ABCD" ]; gnupghome = "/g" });
+       = Ok { config_url = "file:///c"; config_bookmark = "main"; signers = [ "ABCD" ]; gnupghome = "/g";
+              allowed_signers = None });
+    check "settings parse an allowed-signers file"
+      (parse "((config (git u) (bookmark main)) (signers (SHA256:abc)) (gnupghome /g) \
+              (allowed_signers /home/u/allowed-signers))"
+       = Ok { config_url = "u"; config_bookmark = "main"; signers = [ "SHA256:abc" ]; gnupghome = "/g";
+              allowed_signers = Some "/home/u/allowed-signers" });
     List.iter (fun (name, text) -> check ("settings refused: " ^ name) (Result.is_error (parse text)))
       [ "a stray parenthesis", "((config (git u) (bookmark main)) (signers (A)) (gnupghome /g)))";
         "no signers", "((config (git u) (bookmark main)) (signers ()) (gnupghome /g))";
         "a relative gnupghome", "((config (git u) (bookmark main)) (signers (A)) (gnupghome g))";
+        "a relative allowed_signers",
+        "((config (git u) (bookmark main)) (signers (A)) (gnupghome /g) (allowed_signers a))";
         "a missing bookmark", "((config (git u)) (signers (A)) (gnupghome /g))";
         "an unknown field", "((config (git u) (bookmark main)) (signers (A)) (gnupghome /g) (extra x))";
         "not a sexp", "((config" ])

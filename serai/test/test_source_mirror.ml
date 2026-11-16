@@ -128,6 +128,10 @@ let () = Proc.live @@ fun () ->
        | Ok (Source_mirror.Signed { status = Good; _ }) -> false
        | Ok (Source_mirror.Signed _) -> true
        | Ok Source_mirror.Unsigned | Error _ -> false);
+    check "an allowed-signers file passed as jj config makes the signature good"
+      (Source_mirror.signature ~jj_bin:"jj" ~extra_env:[ ("JJ_CONFIG", trusting_nothing) ]
+         ~config:[ ("signing.backends.ssh.allowed-signers", allowed) ] mirror ~commit:signed
+       = Ok (Source_mirror.Signed { status = Good; key = fingerprint }));
     check "a signature is only looked up by full commit id"
       (Result.is_error (signature ~trust:trusting "main"));
 

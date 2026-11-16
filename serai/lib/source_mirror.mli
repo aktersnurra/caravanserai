@@ -25,11 +25,12 @@ type signature =
           or empty when jj could not tell. *)
 
 (** jj's verdict on [commit]'s signature, verified with the setup the
-    caller puts in [extra_env] (GNUPGHOME, JJ_CONFIG). [commit] must be a
-    full commit id. Deciding whether the verdict is trusted is the caller's. *)
+    caller puts in [extra_env] (GNUPGHOME, JJ_CONFIG) and in [config], jj
+    settings passed as [--config name=value]. [commit] must be a full commit
+    id. Deciding whether the verdict is trusted is the caller's. *)
 val signature :
-  jj_bin:string -> ?extra_env:(string * string) list -> t -> commit:string ->
-  (signature, string) result
+  jj_bin:string -> ?extra_env:(string * string) list -> ?config:(string * string) list -> t ->
+  commit:string -> (signature, string) result
 
 (** The verdict [signature] reads from jj's output, exposed for its tests.
     Anything but the template's exact shape is an error. *)

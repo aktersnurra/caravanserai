@@ -87,9 +87,11 @@ let full_commit ~what commit =
   if is_full_commit commit then Ok commit
   else Error (Printf.sprintf "source mirror: %s must be a full commit id, got %s" what commit)
 
-let signature ~jj_bin ?extra_env mirror ~commit =
+let signature ~jj_bin ?extra_env ?(config = []) mirror ~commit =
   let* commit = full_commit ~what:"a signed commit" commit in
-  let* output = jj ?extra_env jj_bin mirror [ "log"; "--no-graph"; "-r"; commit; "-T"; signature_template ] in
+  let config = List.concat_map (fun (name, value) -> [ "--config"; name ^ "=" ^ value ]) config in
+  let* output =
+    jj ?extra_env jj_bin mirror (config @ [ "log"; "--no-graph"; "-r"; commit; "-T"; signature_template ]) in
   parse_signature output
 
 let is_ancestor ~jj_bin mirror ~ancestor ~descendant =
