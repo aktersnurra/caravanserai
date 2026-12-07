@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-08: Headscale 0.29.8
+
+- `edge/00-headscale` installs Headscale 0.29.8 (was 0.28.0). 0.28 sent
+  Tailscale 1.106 and newer clients the wrong per-peer capability version,
+  so their handshakes never completed and tunnels stayed down. The live
+  VPS was upgraded by hand; this keeps a rebuild from reinstalling 0.28.
+  The script is a first-run installer that overwrites `config.yaml`: do not
+  re-run it on a live host to upgrade.
+
 ## 2026-11-24: `serai update` reports an unloadable configuration once
 
 - A configuration whose declaration the installed engine cannot load (one

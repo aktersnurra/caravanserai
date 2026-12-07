@@ -6,7 +6,7 @@
 # Prints: pre-auth key for compute host
 set -euo pipefail
 
-HEADSCALE_VERSION="0.28.0"
+HEADSCALE_VERSION="0.29.8"
 HEADSCALE_DOMAIN="${HEADSCALE_DOMAIN:?set HEADSCALE_DOMAIN, e.g. hs.example.org}"
 BASE_DOMAIN="${BASE_DOMAIN:?set BASE_DOMAIN to base_domain in edge/edge.sexp}"
 HEADSCALE_USER="${HEADSCALE_USER:?set HEADSCALE_USER to operator in edge/edge.sexp}"
